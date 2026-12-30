@@ -13,6 +13,7 @@ const pool = mysql.createPool({
   queueLimit: 0,
   timezone: 'Z',
   dateStrings: ['DATE'],
+  ssl: config.db.ssl ? {} : undefined,
 
   // Local MySQL 8 authentication
   allowPublicKeyRetrieval: true

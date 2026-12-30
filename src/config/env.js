@@ -25,6 +25,7 @@ const config = {
     password: process.env.DB_PASSWORD || '',
     database: process.env.DB_NAME || 'clinic_management',
     connectionLimit: toInt(process.env.DB_CONNECTION_LIMIT, 10),
+    ssl: toBool(process.env.DB_SSL, false),
   },
 
   jwt: {
@@ -37,6 +38,7 @@ const config = {
   upload: {
     dir: path.resolve(process.cwd(), process.env.UPLOAD_DIR || './uploads'),
     maxFileSizeBytes: toInt(process.env.MAX_FILE_SIZE_BYTES, 5 * 1024 * 1024),
+    storage: process.env.REPORT_STORAGE || 'local',
   },
 
   email: {
@@ -54,6 +56,26 @@ const config = {
 function validateRuntimeConfig(cfg = config) {
   if (cfg.nodeEnv === 'production' && (!cfg.jwt.secret || cfg.jwt.secret.length < 32)) {
     throw new Error('JWT_SECRET must be set to a strong secret (at least 32 characters) in production.');
+  }
+
+  if (!['local', 'vercel-blob'].includes(cfg.upload.storage)) {
+    throw new Error('REPORT_STORAGE must be either "local" or "vercel-blob".');
+  }
+
+  if (cfg.nodeEnv === 'production') {
+    const missingDbSettings = ['DB_HOST', 'DB_USER', 'DB_PASSWORD', 'DB_NAME']
+      .filter((name) => !process.env[name]);
+    if (missingDbSettings.length > 0) {
+      throw new Error(`Missing production database settings: ${missingDbSettings.join(', ')}.`);
+    }
+
+    if (
+      cfg.upload.storage === 'vercel-blob' &&
+      !process.env.BLOB_STORE_ID &&
+      !process.env.BLOB_READ_WRITE_TOKEN
+    ) {
+      throw new Error('Connect a Vercel Blob store or set BLOB_READ_WRITE_TOKEN for report storage.');
+    }
   }
 }
 

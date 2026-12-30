@@ -1,10 +1,8 @@
-const fs = require('node:fs');
 const { AppError } = require('../../utils/AppError');
 const {
   verifyFileSignature,
-  safeUnlink,
+  verifyBufferSignature,
   sanitizeDownloadFilename,
-  resolveInsideDir,
 } = require('../../utils/fileValidation');
 const { doctorHasPatientAccess } = require('../patients/patients.controller');
 const { uploadReportTitleSchema } = require('./reports.schema');
@@ -21,7 +19,7 @@ function mapReportRow(row) {
   };
 }
 
-function createReportsController({ db, uploadDir }) {
+function createReportsController({ db, fileStorage }) {
   async function uploadReport(req, res) {
     if (!req.file) {
       throw new AppError(
@@ -31,12 +29,10 @@ function createReportsController({ db, uploadDir }) {
       );
     }
 
-    const filePath = req.file.path;
-
+    let persisted = false;
     try {
       const parsed = uploadReportTitleSchema.safeParse({ title: req.body?.title });
       if (!parsed.success) {
-        await safeUnlink(filePath);
         const details = parsed.error.issues.map((issue) => ({
           path: issue.path.join('.'),
           message: issue.message,
@@ -44,9 +40,10 @@ function createReportsController({ db, uploadDir }) {
         throw new AppError('Validation failed.', 400, 'VALIDATION_ERROR', details);
       }
 
-      const validMagic = await verifyFileSignature(filePath, req.file.mimetype);
+      const validMagic = req.file.buffer
+        ? verifyBufferSignature(req.file.buffer, req.file.mimetype)
+        : await verifyFileSignature(req.file.path, req.file.mimetype);
       if (!validMagic) {
-        await safeUnlink(filePath);
         throw new AppError(
           'File content does not match the allowed PDF, JPG/JPEG, or PNG format.',
           400,
@@ -57,12 +54,20 @@ function createReportsController({ db, uploadDir }) {
       const { title } = parsed.data;
       const patientId = req.user.id;
       const originalName = sanitizeDownloadFilename(req.file.originalname);
+      const storedName = await fileStorage.store(req.file);
 
-      const [result] = await db.execute(
-        `INSERT INTO medical_reports (patient_id, title, original_name, stored_name, mime_type, file_size)
-         VALUES (?, ?, ?, ?, ?, ?)`,
-        [patientId, title, originalName, req.file.filename, req.file.mimetype, req.file.size]
-      );
+      let result;
+      try {
+        [result] = await db.execute(
+          `INSERT INTO medical_reports (patient_id, title, original_name, stored_name, mime_type, file_size)
+           VALUES (?, ?, ?, ?, ?, ?)`,
+          [patientId, title, originalName, storedName, req.file.mimetype, req.file.size]
+        );
+      } catch (err) {
+        await fileStorage.remove(storedName);
+        throw err;
+      }
+      persisted = true;
 
       const reportId = Number(result.insertId);
       const [rows] = await db.execute('SELECT * FROM medical_reports WHERE id = ?', [reportId]);
@@ -71,7 +76,9 @@ function createReportsController({ db, uploadDir }) {
         data: mapReportRow(rows[0]),
       });
     } catch (err) {
-      await safeUnlink(filePath);
+      if (!persisted && req.file.path) {
+        await fileStorage.remove(req.file.filename);
+      }
       throw err;
     }
   }
@@ -141,8 +148,8 @@ function createReportsController({ db, uploadDir }) {
       }
     }
 
-    const safePath = resolveInsideDir(uploadDir, report.stored_name);
-    if (!safePath || !fs.existsSync(safePath)) {
+    const stream = await fileStorage.open(report.stored_name);
+    if (!stream) {
       throw new AppError('Stored report file could not be found.', 404, 'REPORT_FILE_MISSING');
     }
 
@@ -151,7 +158,6 @@ function createReportsController({ db, uploadDir }) {
     res.setHeader('Content-Disposition', `attachment; filename="${downloadName}"`);
     res.setHeader('X-Content-Type-Options', 'nosniff');
 
-    const stream = fs.createReadStream(safePath);
     stream.on('error', () => {
       if (!res.headersSent) {
         res.status(500).json({
@@ -185,8 +191,7 @@ function createReportsController({ db, uploadDir }) {
       req.user.id,
     ]);
 
-    const safePath = resolveInsideDir(uploadDir, report.stored_name);
-    await safeUnlink(safePath);
+    await fileStorage.remove(report.stored_name);
 
     return res.status(200).json({
       message: 'Medical report deleted successfully.',

@@ -78,6 +78,11 @@ async function verifyFileSignature(filePath, mimeType) {
   }
 }
 
+function verifyBufferSignature(buffer, mimeType) {
+  const spec = ALLOWED_FILE_TYPES[mimeType];
+  return Boolean(spec && Buffer.isBuffer(buffer) && spec.matchesMagic(buffer.subarray(0, 8)));
+}
+
 async function safeUnlink(filePath) {
   if (!filePath) return;
   try {
@@ -109,6 +114,7 @@ module.exports = {
   isAllowedUpload,
   getSafeExtension,
   verifyFileSignature,
+  verifyBufferSignature,
   safeUnlink,
   sanitizeDownloadFilename,
   resolveInsideDir,

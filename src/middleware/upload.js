@@ -4,19 +4,24 @@ const multer = require('multer');
 const { AppError } = require('../utils/AppError');
 const { isAllowedUpload, getSafeExtension } = require('../utils/fileValidation');
 
-function createReportUploadMiddleware({ uploadDir, maxFileSizeBytes }) {
-  fs.mkdirSync(uploadDir, { recursive: true });
+function createReportUploadMiddleware({ uploadDir, maxFileSizeBytes, storageProvider = 'local' }) {
+  let storage;
+  if (storageProvider === 'vercel-blob') {
+    storage = multer.memoryStorage();
+  } else {
+    fs.mkdirSync(uploadDir, { recursive: true });
 
-  const storage = multer.diskStorage({
-    destination: (_req, _file, cb) => {
-      cb(null, uploadDir);
-    },
-    filename: (_req, file, cb) => {
-      const ext = getSafeExtension(file.mimetype, file.originalname);
-      const uniqueName = `${crypto.randomUUID()}${ext}`;
-      cb(null, uniqueName);
-    },
-  });
+    storage = multer.diskStorage({
+      destination: (_req, _file, cb) => {
+        cb(null, uploadDir);
+      },
+      filename: (_req, file, cb) => {
+        const ext = getSafeExtension(file.mimetype, file.originalname);
+        const uniqueName = `${crypto.randomUUID()}${ext}`;
+        cb(null, uniqueName);
+      },
+    });
+  }
 
   function fileFilter(_req, file, cb) {
     if (!isAllowedUpload(file.mimetype, file.originalname)) {

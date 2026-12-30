@@ -7,6 +7,7 @@ const morgan = require('morgan');
 const { config: defaultConfig } = require('./config/env');
 const { pool: defaultPool } = require('./config/database');
 const { createEmailService } = require('./services/emailService');
+const { createReportStorage } = require('./services/reportStorage');
 const { createAuthMiddleware } = require('./middleware/auth');
 const { createReportUploadMiddleware } = require('./middleware/upload');
 const { notFoundHandler, errorHandler } = require('./middleware/errorHandler');
@@ -28,6 +29,11 @@ function createApp(overrides = {}) {
   const cfg = overrides.config || defaultConfig;
   const db = overrides.db || defaultPool;
   const uploadDir = overrides.uploadDir || cfg.upload.dir;
+  const storageProvider = cfg.upload.storage || 'local';
+  const fileStorage = overrides.fileStorage || createReportStorage({
+    uploadDir,
+    provider: storageProvider,
+  });
   const emailService = overrides.emailService || createEmailService(cfg.email);
 
   const app = express();
@@ -51,6 +57,7 @@ function createApp(overrides = {}) {
   const uploadSingleReport = createReportUploadMiddleware({
     uploadDir,
     maxFileSizeBytes: cfg.upload.maxFileSizeBytes,
+    storageProvider,
   });
 
   const authController = createAuthController({
@@ -62,7 +69,7 @@ function createApp(overrides = {}) {
   const doctorsController = createDoctorsController({ db });
   const patientsController = createPatientsController({ db });
   const appointmentsController = createAppointmentsController({ db, emailService });
-  const reportsController = createReportsController({ db, uploadDir });
+  const reportsController = createReportsController({ db, fileStorage });
   const notesController = createNotesController({ db });
 
   app.use('/api/auth', createAuthRouter({ authController, authenticate }));
