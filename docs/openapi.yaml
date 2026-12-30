@@ -1,0 +1,377 @@
+openapi: 3.0.3
+info:
+  title: Clinic Management API
+  version: 1.0.0
+  description: Backend REST API for managing clinic patient profiles, doctor search, appointments, email notifications, medical reports, and doctor notes.
+servers:
+  - url: http://localhost:3000
+    description: Local development server
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+            details:
+              type: array
+              items:
+                type: object
+                properties:
+                  path:
+                    type: string
+                  message:
+                    type: string
+    AppointmentStatus:
+      type: string
+      enum: [REQUESTED, ACCEPTED, REJECTED, COMPLETED]
+    BloodGroup:
+      type: string
+      enum: [A+, A-, B+, B-, AB+, AB-, O+, O-]
+      nullable: true
+paths:
+  /health:
+    get:
+      summary: Health check
+      responses:
+        '200':
+          description: Service is healthy
+  /api/auth/register:
+    post:
+      summary: Register a PATIENT or DOCTOR
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, password, role]
+              properties:
+                name: { type: string, minLength: 2, maxLength: 120 }
+                email: { type: string, format: email }
+                password: { type: string, minLength: 8, maxLength: 128 }
+                role: { type: string, enum: [PATIENT, DOCTOR] }
+                specialization: { type: string, description: Required when role is DOCTOR }
+      responses:
+        '201': { description: Account created with JWT token }
+        '400': { description: Validation error }
+        '409': { description: Email already exists }
+  /api/auth/login:
+    post:
+      summary: Authenticate user and return JWT
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string }
+      responses:
+        '200': { description: Authenticated with JWT token }
+        '401': { description: Invalid credentials }
+  /api/auth/me:
+    get:
+      summary: Get current authenticated user
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Authenticated user profile }
+        '401': { description: Unauthorized }
+  /api/doctors:
+    get:
+      summary: Search doctors by specialization
+      parameters:
+        - in: query
+          name: specialization
+          schema: { type: string }
+        - in: query
+          name: page
+          schema: { type: integer, default: 1 }
+        - in: query
+          name: limit
+          schema: { type: integer, default: 20, maximum: 100 }
+      responses:
+        '200': { description: Paginated list of matching doctors }
+  /api/doctors/{id}:
+    get:
+      summary: Get doctor public info by ID
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: Doctor details }
+        '404': { description: Doctor not found }
+  /api/patients/me/profile:
+    get:
+      summary: View authenticated patient's health profile
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Patient health profile }
+        '403': { description: Forbidden (patients only) }
+    put:
+      summary: Replace authenticated patient's health profile
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                dateOfBirth: { type: string, format: date, nullable: true }
+                bloodGroup: { $ref: '#/components/schemas/BloodGroup' }
+                allergies: { type: string, nullable: true }
+      responses:
+        '200': { description: Updated profile }
+        '400': { description: Validation error }
+    patch:
+      summary: Partially update authenticated patient's health profile
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                dateOfBirth: { type: string, format: date, nullable: true }
+                bloodGroup: { $ref: '#/components/schemas/BloodGroup' }
+                allergies: { type: string, nullable: true }
+      responses:
+        '200': { description: Updated profile }
+        '400': { description: Validation error }
+  /api/patients/{patientId}/profile:
+    get:
+      summary: View a patient's profile (self or doctor with ACCEPTED/COMPLETED appointment)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: patientId
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: Patient health profile }
+        '403': { description: Access denied }
+        '404': { description: Patient not found }
+  /api/patients/{patientId}/reports:
+    get:
+      summary: List a patient's medical reports (self or authorized doctor)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: patientId
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: List of reports }
+        '403': { description: Access denied }
+  /api/appointments:
+    post:
+      summary: Request an appointment (PATIENT only)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [doctorId, appointmentDate, reason]
+              properties:
+                doctorId: { type: integer }
+                appointmentDate: { type: string, format: date-time }
+                reason: { type: string, minLength: 3, maxLength: 1000 }
+      responses:
+        '201': { description: Appointment requested (email notification attempted) }
+        '400': { description: Validation error }
+        '403': { description: Forbidden }
+        '404': { description: Doctor not found }
+    get:
+      summary: List authenticated user's appointments
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: query
+          name: status
+          schema: { $ref: '#/components/schemas/AppointmentStatus' }
+        - in: query
+          name: page
+          schema: { type: integer, default: 1 }
+        - in: query
+          name: limit
+          schema: { type: integer, default: 20, maximum: 100 }
+      responses:
+        '200': { description: Paginated list of appointments }
+  /api/appointments/{id}:
+    get:
+      summary: Get a single appointment
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: Appointment details }
+        '403': { description: Access denied }
+        '404': { description: Not found }
+  /api/appointments/{id}/status:
+    patch:
+      summary: Update appointment status (assigned DOCTOR only)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status:
+                  type: string
+                  enum: [ACCEPTED, REJECTED, COMPLETED]
+      responses:
+        '200': { description: Status updated (non-fatal email notification attempted on ACCEPTED/REJECTED) }
+        '403': { description: Forbidden }
+        '404': { description: Not found }
+        '409': { description: Invalid transition or missing doctor note before COMPLETED }
+  /api/appointments/{appointmentId}/notes:
+    post:
+      summary: Add a doctor note to an appointment (assigned DOCTOR only)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: appointmentId
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [content]
+              properties:
+                content: { type: string, minLength: 1, maxLength: 5000 }
+      responses:
+        '201': { description: Note created }
+        '403': { description: Forbidden }
+        '409': { description: Appointment must be ACCEPTED or COMPLETED }
+    get:
+      summary: Read doctor notes for an appointment (patient or assigned doctor)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: appointmentId
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: List of doctor notes }
+        '403': { description: Forbidden }
+  /api/appointments/{appointmentId}/notes/{noteId}:
+    patch:
+      summary: Edit a doctor note (authoring DOCTOR only)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: appointmentId
+          required: true
+          schema: { type: integer }
+        - in: path
+          name: noteId
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [content]
+              properties:
+                content: { type: string, minLength: 1, maxLength: 5000 }
+      responses:
+        '200': { description: Note updated }
+        '403': { description: Forbidden }
+    delete:
+      summary: Delete a doctor note (authoring DOCTOR only)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: appointmentId
+          required: true
+          schema: { type: integer }
+        - in: path
+          name: noteId
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: Note deleted }
+        '403': { description: Forbidden }
+        '409': { description: Cannot delete last note on COMPLETED appointment }
+  /api/reports:
+    post:
+      summary: Upload a single medical report (PATIENT only, PDF/JPG/PNG, max 5 MB)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [title, file]
+              properties:
+                title: { type: string, minLength: 2, maxLength: 200 }
+                file: { type: string, format: binary }
+      responses:
+        '201': { description: Report uploaded }
+        '400': { description: Validation error or invalid file }
+        '413': { description: File exceeds 5 MB }
+    get:
+      summary: List authenticated patient's medical reports
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: List of reports }
+  /api/reports/{id}/download:
+    get:
+      summary: Download a medical report (owner or authorized doctor)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: Binary file download }
+        '403': { description: Forbidden }
+        '404': { description: Not found }
+  /api/reports/{id}:
+    delete:
+      summary: Delete a patient's medical report and stored file (owner only)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: Report deleted }
+        '403': { description: Forbidden }
+        '404': { description: Not found }
