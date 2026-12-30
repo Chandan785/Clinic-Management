@@ -1,3 +1,4 @@
+const path = require('node:path');
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
@@ -76,6 +77,9 @@ function createApp(overrides = {}) {
     '/api/reports',
     createReportsRouter({ reportsController, authenticate, uploadSingleReport })
   );
+
+  // Simple web frontend (same-origin static assets)
+  app.use(express.static(path.resolve(__dirname, '../public')));
 
   app.use(notFoundHandler);
   app.use(errorHandler);

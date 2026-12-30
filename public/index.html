@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Clinic Management Portal</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+    <!-- Auth View -->
+    <main id="auth-view" class="auth-shell">
+      <section class="auth-card">
+        <div class="brand-row">
+          <div class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+          </div>
+          <div>
+            <h1 class="brand-title">ClinicCare</h1>
+            <p class="brand-subtitle">Clinic Management Portal</p>
+          </div>
+          <span id="auth-health-pill" class="health-pill health-unknown" title="API status">Checking API…</span>
+        </div>
+
+        <div class="segmented-tabs" role="tablist" aria-label="Authentication">
+          <button type="button" class="seg-tab active" data-auth-tab="login" role="tab" aria-selected="true">
+            Sign In
+          </button>
+          <button type="button" class="seg-tab" data-auth-tab="register" role="tab" aria-selected="false">
+            Create Account
+          </button>
+        </div>
+
+        <!-- Login Form -->
+        <form id="login-form" class="form-stack" autocomplete="on">
+          <div class="field">
+            <label for="login-email">Email</label>
+            <input id="login-email" name="email" type="email" required placeholder="you@clinic.local" autocomplete="email" />
+          </div>
+          <div class="field">
+            <label for="login-password">Password</label>
+            <input id="login-password" name="password" type="password" required placeholder="Enter your password" autocomplete="current-password" />
+          </div>
+          <p id="login-error" class="form-error" hidden></p>
+          <button type="submit" class="btn btn-primary btn-block" id="login-submit">Sign In</button>
+        </form>
+
+        <!-- Register Form -->
+        <form id="register-form" class="form-stack" hidden autocomplete="on">
+          <div class="field">
+            <label for="reg-name">Full Name</label>
+            <input id="reg-name" name="name" type="text" required minlength="2" maxlength="120" placeholder="Dr. Priya Sharma / Aarav Patel" autocomplete="name" />
+          </div>
+          <div class="field">
+            <label for="reg-email">Email</label>
+            <input id="reg-email" name="email" type="email" required placeholder="you@clinic.local" autocomplete="email" />
+          </div>
+          <div class="field">
+            <label for="reg-password">Password</label>
+            <input id="reg-password" name="password" type="password" required minlength="8" maxlength="128" placeholder="At least 8 characters" autocomplete="new-password" />
+          </div>
+          <div class="field">
+            <label for="reg-role">Role</label>
+            <select id="reg-role" name="role" required>
+              <option value="PATIENT">Patient</option>
+              <option value="DOCTOR">Doctor</option>
+            </select>
+          </div>
+          <div class="field" id="reg-spec-field" hidden>
+            <label for="reg-specialization">Specialization</label>
+            <input id="reg-specialization" name="specialization" type="text" minlength="2" maxlength="120" placeholder="e.g. Cardiology, Dermatology" />
+          </div>
+          <p id="register-error" class="form-error" hidden></p>
+          <button type="submit" class="btn btn-primary btn-block" id="register-submit">Create Account</button>
+        </form>
+
+        <p class="auth-hint">
+          If you ran <code>npm run seed</code>, sample accounts (e.g. <code>aarav.patel@clinic.local</code> or <code>priya.sharma@clinic.local</code>) use password <code>Password123!</code>.
+        </p>
+      </section>
+    </main>
+
+    <!-- App View -->
+    <div id="app-view" class="app-shell" hidden>
+      <header class="topbar">
+        <div class="topbar-inner">
+          <div class="topbar-brand">
+            <div class="brand-mark brand-mark-sm" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+            </div>
+            <span class="topbar-title">ClinicCare</span>
+            <span id="app-health-pill" class="health-pill health-unknown">API…</span>
+          </div>
+
+          <div class="topbar-user">
+            <div class="user-meta">
+              <span id="user-name" class="user-name"></span>
+              <span id="user-role-badge" class="badge badge-role"></span>
+            </div>
+            <button type="button" id="logout-btn" class="btn btn-ghost btn-sm">Sign Out</button>
+          </div>
+        </div>
+      </header>
+
+      <nav class="nav-tabs" aria-label="Workspace sections">
+        <div class="nav-tabs-inner" id="nav-tabs-list"></div>
+      </nav>
+
+      <main class="main-content">
+        <!-- Appointments Panel -->
+        <section id="panel-appointments" class="panel" hidden>
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Appointments</h2>
+              <p class="panel-subtitle" id="appointments-subtitle">Manage your scheduled consultations.</p>
+            </div>
+            <button type="button" id="refresh-appointments-btn" class="btn btn-outline btn-sm">Refresh</button>
+          </div>
+
+          <div class="filter-bar" role="group" aria-label="Filter appointments by status">
+            <button type="button" class="chip active" data-status-filter="">All</button>
+            <button type="button" class="chip" data-status-filter="REQUESTED">Requested</button>
+            <button type="button" class="chip" data-status-filter="ACCEPTED">Accepted</button>
+            <button type="button" class="chip" data-status-filter="COMPLETED">Completed</button>
+            <button type="button" class="chip" data-status-filter="REJECTED">Rejected</button>
+          </div>
+
+          <div id="appointments-list" class="card-list"></div>
+          <div id="appointments-pagination" class="pagination-bar" hidden></div>
+        </section>
+
+        <!-- Doctors Directory Panel -->
+        <section id="panel-doctors" class="panel" hidden>
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Doctors Directory</h2>
+              <p class="panel-subtitle" id="doctors-subtitle">Search specialists and request appointments.</p>
+            </div>
+          </div>
+
+          <form id="doctor-search-form" class="search-bar">
+            <input
+              id="doctor-search-input"
+              type="search"
+              placeholder="Filter by specialization (e.g. Cardiology, Neuro)"
+              aria-label="Filter by specialization"
+            />
+            <button type="submit" class="btn btn-primary btn-sm">Search</button>
+            <button type="button" id="doctor-search-clear" class="btn btn-outline btn-sm">Clear</button>
+          </form>
+
+          <div id="doctors-list" class="grid-cards"></div>
+          <div id="doctors-pagination" class="pagination-bar" hidden></div>
+        </section>
+
+        <!-- Patient Reports Panel -->
+        <section id="panel-reports" class="panel" hidden>
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Medical Reports</h2>
+              <p class="panel-subtitle">Upload PDF, JPG, or PNG reports (max 5 MB each).</p>
+            </div>
+            <button type="button" id="refresh-reports-btn" class="btn btn-outline btn-sm">Refresh</button>
+          </div>
+
+          <div class="card upload-card">
+            <h3 class="card-title">Upload New Report</h3>
+            <form id="report-upload-form" class="upload-grid">
+              <div class="field">
+                <label for="report-title">Report Title</label>
+                <input id="report-title" name="title" type="text" required minlength="2" maxlength="200" placeholder="e.g. Annual Blood Panel" />
+              </div>
+              <div class="field">
+                <label for="report-file">File (PDF, JPG, PNG · max 5 MB)</label>
+                <input id="report-file" name="file" type="file" required accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" />
+              </div>
+              <div class="upload-action">
+                <button type="submit" id="report-upload-btn" class="btn btn-primary">Upload Report</button>
+              </div>
+            </form>
+            <p id="report-upload-error" class="form-error" hidden></p>
+          </div>
+
+          <div id="reports-list" class="card-list"></div>
+        </section>
+
+        <!-- Patient Health Profile Panel -->
+        <section id="panel-profile" class="panel" hidden>
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Health Profile</h2>
+              <p class="panel-subtitle">Shared only with doctors who have an accepted or completed appointment with you.</p>
+            </div>
+          </div>
+
+          <div class="card profile-card">
+            <form id="profile-form" class="form-stack">
+              <div class="form-row">
+                <div class="field">
+                  <label for="profile-name">Name</label>
+                  <input id="profile-name" type="text" disabled />
+                </div>
+                <div class="field">
+                  <label for="profile-email">Email</label>
+                  <input id="profile-email" type="email" disabled />
+                </div>
+              </div>
+              <div class="form-row">
+                <div class="field">
+                  <label for="profile-dob">Date of Birth</label>
+                  <input id="profile-dob" name="dateOfBirth" type="date" />
+                </div>
+                <div class="field">
+                  <label for="profile-blood-group">Blood Group</label>
+                  <select id="profile-blood-group" name="bloodGroup">
+                    <option value="">Not specified</option>
+                    <option value="A+">A+</option>
+                    <option value="A-">A-</option>
+                    <option value="B+">B+</option>
+                    <option value="B-">B-</option>
+                    <option value="AB+">AB+</option>
+                    <option value="AB-">AB-</option>
+                    <option value="O+">O+</option>
+                    <option value="O-">O-</option>
+                  </select>
+                </div>
+              </div>
+              <div class="field">
+                <label for="profile-allergies">Allergies</label>
+                <textarea id="profile-allergies" name="allergies" rows="3" maxlength="2000" placeholder="List known allergies or write 'None reported'"></textarea>
+              </div>
+              <div class="form-footer">
+                <span id="profile-updated-at" class="muted-text"></span>
+                <button type="submit" id="profile-save-btn" class="btn btn-primary">Save Profile</button>
+              </div>
+              <p id="profile-error" class="form-error" hidden></p>
+            </form>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <!-- Modal Overlay -->
+    <div id="modal-overlay" class="modal-overlay" hidden>
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+        <div class="modal-header">
+          <h3 id="modal-title" class="modal-title"></h3>
+          <button type="button" id="modal-close-btn" class="icon-btn" aria-label="Close modal">✕</button>
+        </div>
+        <div id="modal-body" class="modal-body"></div>
+      </div>
+    </div>
+
+    <script src="/app.js" defer></script>
+  </body>
+</html>

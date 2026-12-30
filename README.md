@@ -52,6 +52,10 @@ clinic-management-api/
 │   ├── utils/                      # AppError, asyncHandler, fileValidation, pagination
 │   ├── app.js                      # Express app factory (supports DI for testing)
 │   └── server.js                   # Server entrypoint with graceful shutdown
+├── public/
+│   ├── index.html                  # Simple web frontend shell
+│   ├── styles.css                  # Responsive UI styles
+│   └── app.js                      # Vanilla JS frontend client
 ├── tests/
 │   ├── helpers/inMemoryDb.js       # In-memory mysql2-compatible test double
 │   └── api.test.js                 # End-to-end HTTP integration tests
@@ -109,6 +113,12 @@ clinic-management-api/
    ```bash
    curl http://localhost:3000/health
    ```
+
+   Open the built-in web frontend in your browser at:
+   ```text
+   http://localhost:3000
+   ```
+   The frontend supports signing in / registering as a Patient or Doctor, searching doctors by specialization, booking and managing appointments, viewing authorized patient health profiles & reports, uploading/downloading/deleting medical reports, and managing doctor notes.
 
 ---
 

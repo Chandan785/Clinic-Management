@@ -1,3 +1,4 @@
+
 const mysql = require('mysql2/promise');
 const { config } = require('./env');
 
@@ -12,10 +13,14 @@ const pool = mysql.createPool({
   queueLimit: 0,
   timezone: 'Z',
   dateStrings: ['DATE'],
+
+  // Local MySQL 8 authentication
+  allowPublicKeyRetrieval: true
 });
 
 async function withTransaction(dbPool, callback) {
   const connection = await dbPool.getConnection();
+
   try {
     await connection.beginTransaction();
     const result = await callback(connection);

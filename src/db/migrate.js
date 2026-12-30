@@ -12,10 +12,14 @@ async function runMigrations() {
     user: config.db.user,
     password: config.db.password,
     multipleStatements: true,
+
+    // MySQL 8 authentication fix for local development
+    allowPublicKeyRetrieval: true
   });
 
   try {
     const dbName = config.db.database;
+
     if (!/^[a-zA-Z0-9_]+$/.test(dbName)) {
       throw new Error(`Invalid database name: ${dbName}`);
     }
@@ -23,6 +27,7 @@ async function runMigrations() {
     await connection.query(
       `CREATE DATABASE IF NOT EXISTS \`${dbName}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`
     );
+
     await connection.query(`USE \`${dbName}\``);
 
     await connection.query(`
@@ -35,13 +40,21 @@ async function runMigrations() {
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `);
 
-    const [appliedRows] = await connection.query('SELECT filename FROM schema_migrations');
-    const appliedSet = new Set(appliedRows.map((row) => row.filename));
+    const [appliedRows] = await connection.query(
+      'SELECT filename FROM schema_migrations'
+    );
+
+    const appliedSet = new Set(
+      appliedRows.map((row) => row.filename)
+    );
 
     const entries = await fs.readdir(MIGRATIONS_DIR);
-    const sqlFiles = entries.filter((name) => name.endsWith('.sql')).sort();
+    const sqlFiles = entries
+      .filter((name) => name.endsWith('.sql'))
+      .sort();
 
     let appliedCount = 0;
+
     for (const filename of sqlFiles) {
       if (appliedSet.has(filename)) {
         continue;
@@ -51,10 +64,17 @@ async function runMigrations() {
       const sql = await fs.readFile(filePath, 'utf8');
 
       console.log(`Applying migration: ${filename}`);
+
       await connection.beginTransaction();
+
       try {
         await connection.query(sql);
-        await connection.query('INSERT INTO schema_migrations (filename) VALUES (?)', [filename]);
+
+        await connection.query(
+          'INSERT INTO schema_migrations (filename) VALUES (?)',
+          [filename]
+        );
+
         await connection.commit();
         appliedCount += 1;
       } catch (err) {
@@ -68,6 +88,7 @@ async function runMigrations() {
     } else {
       console.log(`Applied ${appliedCount} migration(s) successfully.`);
     }
+
   } finally {
     await connection.end();
   }

@@ -473,6 +473,32 @@ describe('Clinic Management API', () => {
       .set('Authorization', `Bearer ${doc.body.token}`);
     assert.equal(check.status, 200);
     assert.equal(check.body.data.status, 'ACCEPTED');
+
+    // Rejection also persists even when email sending fails
+    const secondCreate = await request(app)
+      .post('/api/appointments')
+      .set('Authorization', `Bearer ${pat.body.token}`)
+      .send({
+        doctorId: doc.body.user.id,
+        appointmentDate: FUTURE_DATE_2,
+        reason: 'Follow-up check',
+      });
+    assert.equal(secondCreate.status, 201);
+    assert.equal(secondCreate.body.notification.sent, false);
+
+    const rejectRes = await request(app)
+      .patch(`/api/appointments/${secondCreate.body.data.id}/status`)
+      .set('Authorization', `Bearer ${doc.body.token}`)
+      .send({ status: 'REJECTED' });
+    assert.equal(rejectRes.status, 200);
+    assert.equal(rejectRes.body.data.status, 'REJECTED');
+    assert.equal(rejectRes.body.notification.sent, false);
+
+    const rejectCheck = await request(app)
+      .get(`/api/appointments/${secondCreate.body.data.id}`)
+      .set('Authorization', `Bearer ${doc.body.token}`);
+    assert.equal(rejectCheck.status, 200);
+    assert.equal(rejectCheck.body.data.status, 'REJECTED');
   });
 
   it('uploads, validates, lists, downloads, and deletes medical reports safely', async () => {
